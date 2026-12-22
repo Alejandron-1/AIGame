@@ -64,6 +64,7 @@ Games share a consistent look reproduced across files:
 | `二年级/水果分配 余数教学.html` | Division with remainder using fruit distribution | ~611 | CSS/HTML |
 | `小学一年级/数字转盘小游戏.html` | Number wheel spinner game | ~798 | CSS/HTML |
 | `小学一年级/分与合运动会.html` | Part-whole bond 4-team boat race; pre-race setup screen (adjustable max number), only "?" bubble is team-colored | ~530 | SVG scene + CSS/HTML |
+| `小学一年级/数学大富翁-数与代数.html` | 3D monopoly final-review game; tiles typed by question category (land on ➕add tile → addition question, 8 categories), PPT-faithful bank + generators via 出题引擎.js, follow-cam/cartoon pawns/coin particles (richman-3d MIT techniques), 2D fallback | ~1110 | three.js + CSS/HTML |
 
 注：早期迭代文件 `测试七巧板.html`~`测试七巧板5.html` 已删除，仅存 `通用工具/百变七巧板.html`；行数与描述为历史记录，未必与当前文件一致。
 
