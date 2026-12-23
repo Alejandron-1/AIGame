@@ -120,7 +120,7 @@ button{font:inherit;cursor:pointer;border:none;background:none;color:inherit;tou
     <div id="battle3d"></div>
     <div id="battle2d"></div>
   </div>
-  <div id="camTip">🖱 拖动旋转视角 · 滚轮缩放</div>
+  <div id="camTip">🖱 拖动平移地图 · 滚轮缩放</div>
   <button id="rollBtn" class="show">🎲 掷骰子</button>
   <button class="topbtn" id="logBtn">📜 战况</button>
   <div id="logBox"></div>
@@ -191,7 +191,7 @@ button{font:inherit;cursor:pointer;border:none;background:none;color:inherit;tou
 <script>
 'use strict';
 /* 数学大富翁 · 数与代数（一年级上·期末复习）
-   3D 表现与镜头/粒子/角色技法参考 richman-3d（MIT © 2026 苏州李小木），
+   经典方形棋盘 + 固定视角（拖动平移）；角色/粒子等 3D 技法参考 richman-3d（MIT © 2026 苏州李小木），
    题库来自老师课件《数与代数.pptx》＋同题型程序出题（出题引擎.js），
    格子分题型（跳到加法格答加法题……）为本项目原创教学玩法。 */
 const $=id=>document.getElementById(id);
@@ -309,16 +309,33 @@ function drawQuestion(cat,diff){
   return Object.assign({cat,lv:diff==='挑战'?2:1,src:'生成'},q);
 }
 
-/* ================= 地图 40 格（题型穿插，避免同类相邻） ================= */
+/* ================= 地图 40 格 · 经典方形棋盘（11×11 外圈，四角大格） =================
+   走向与经典大富翁一致：起点在右下角，沿底边向左 → 左边向上 → 顶边向右 → 右边向下
+   四角：0 起点 10 星星 20 星星 30 金币雨；边条为题型格，同类不相邻 */
 const MAP=(()=>{
-  const seq=['g','add','sub','word','c','gt','add','seq','s','mix',
-             'cmp','add','t','sub','pair','word','add','z','seq','cmp',
-             'mix','gt','word','b','add','sub','seq','c','pair','mix',
-             'gt','word','s','add','sub','t','word','z','mix','pair'];
+  const seq=['g','add','sub','word','c','add','gt','seq','sub','mix',      /* 底边 1~9 */
+             't',                                                            /* 10 左下角·星星 */
+             'add','cmp','word','pair','s','add','sub','z','word',          /* 左边 11~19 */
+             't',                                                            /* 20 左上角·星星 */
+             'gt','mix','add','pair','word','c','sub','seq','mix',          /* 顶边 21~29 */
+             'b',                                                            /* 30 右上角·金币雨 */
+             'add','gt','word','pair','s','sub','cmp','word','seq'];        /* 右边 31~39 */
   const NM={g:'开学典礼',c:'奇遇',s:'商店',t:'星星',b:'金币雨',z:'瞌睡怪'};
   return seq.map((type,i)=>({type,idx:i,name:type in NM?NM[type]:(CATS[type].nm+'格')}));
 })();
 if(MAP.length!==CFG.TILES)throw new Error('地图格数 '+MAP.length+' ≠ '+CFG.TILES);
+/* 格子 → 11×11 网格坐标（顺时针，起点右下 (10,10)） */
+function gridOf(i){
+  if(i<=10)return {gx:10-i,gy:10};
+  if(i<=20)return {gx:0,gy:10-(i-10)};
+  if(i<=30)return {gx:i-20,gy:0};
+  return {gx:10,gy:i-30};
+}
+function edgeOf(t){
+  if(t.idx%10===0)return 'C';
+  const {gx,gy}=gridOf(t.idx);
+  return gy===10?'S':gy===0?'N':gx===0?'W':'E';
+}
 
 /* ================= 角色（2D 选人 SVG 与 3D 同款配色） ================= */
 function charSVG(body,face,hatsvg){
@@ -360,20 +377,42 @@ const TILE_COL={g:'#f0a24b',c:'#f5c542',s:'#3f9e6e',t:'#ffd23e',b:'#ffb35c',z:'#
 const TILE_IC ={g:'🚩',c:'❓',s:'🏪',t:'⭐',b:'💰',z:'💤'};
 function tileInfo(t){return t.type in CATS?{col:CATS[t.type].col,dk:CATS[t.type].dk,ic:CATS[t.type].ic,nm:CATS[t.type].nm}
                                           :{col:TILE_COL[t.type],dk:'#7a5a20',ic:TILE_IC[t.type],nm:t.name};}
-function cellTexture(t){
+/* 经典大富翁格子贴图：米色底 + 朝内的题型色条；四角为整格大图
+   band：色条画在哪条边（S/N/W/E=棋盘边，即色条贴着棋盘内侧；C=四角） */
+function cellTexture(t,band){
   const inf=tileInfo(t);
-  return txCanvas(160,160,c=>{
-    c.fillStyle=inf.col;rr(c,6,6,148,148,26);c.fill();
-    c.lineWidth=8;c.strokeStyle='#ffffff';c.stroke();
+  if(band==='C'){
+    return txCanvas(240,240,c=>{
+      c.fillStyle=inf.col;rr(c,6,6,228,228,30);c.fill();
+      c.lineWidth=9;c.strokeStyle='#ffffff';c.stroke();
+      c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+      c.font='900 108px "Microsoft YaHei","Segoe UI Emoji",sans-serif';
+      c.lineWidth=10;c.strokeStyle='rgba(35,52,58,.5)';c.strokeText(inf.ic,120,100);
+      c.fillStyle='#fff';c.fillText(inf.ic,120,100);
+      c.font='900 52px "Microsoft YaHei",sans-serif';
+      c.lineWidth=9;c.strokeText(inf.nm,120,190);
+      c.fillStyle='#fff';c.fillText(inf.nm,120,190);
+    });
+  }
+  const vert=(band==='W'||band==='E');               /* 左右边条：窄而深（贴图竖排，画面文字仍正向） */
+  const W=vert?176:246,H=vert?246:176,BAND=52;
+  return txCanvas(W,H,c=>{
+    c.fillStyle='#fff8ea';rr(c,5,5,W-10,H-10,16);c.fill();
+    c.lineWidth=5;c.strokeStyle='#e2d4b6';c.stroke();
+    /* 题型色条贴棋盘内侧：S→贴图上边，N→下边，W→右边，E→左边 */
+    c.fillStyle=inf.col;
+    if(band==='S')c.fillRect(5,5,W-10,BAND);
+    else if(band==='N')c.fillRect(5,H-5-BAND,W-10,BAND);
+    else if(band==='W')c.fillRect(W-5-BAND,5,BAND,H-10);
+    else c.fillRect(5,5,BAND,H-10);
+    /* 图标 + 题型名（避开色条一侧） */
     c.textAlign='center';c.textBaseline='middle';
-    c.lineJoin='round';
-    c.font='900 76px "Microsoft YaHei","Segoe UI Emoji",sans-serif';
-    c.lineWidth=9;c.strokeStyle='rgba(35,52,58,.55)';
-    c.strokeText(inf.ic,80,66);
-    c.fillStyle='#fff';c.fillText(inf.ic,80,66);
+    const cy0=band==='S'?5+BAND+(H-5-(5+BAND))/2:band==='N'?(H-5-BAND)/2:H/2;
+    const cx0=band==='W'?(W-5-BAND)/2:band==='E'?5+BAND+(W-5-(5+BAND))/2:W/2;
+    c.font='900 58px "Microsoft YaHei","Segoe UI Emoji",sans-serif';
+    c.fillStyle=inf.col;c.fillText(inf.ic,cx0,cy0-(vert?26:20));
     c.font='900 40px "Microsoft YaHei",sans-serif';
-    c.lineWidth=8;c.strokeText(inf.nm,80,128);
-    c.fillStyle='#fff';c.fillText(inf.nm,80,128);
+    c.fillStyle='#3a2a1a';c.fillText(inf.nm,cx0,cy0+(vert?30:26));
   });
 }
 function spriteTex(txt,font){return txCanvas(192,192,c=>{c.font=font||'900 110px "Microsoft YaHei","Segoe UI Emoji",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,96,100);});}
@@ -401,30 +440,37 @@ function init3D(){
   sun.position.set(-18,34,18);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
   Object.assign(sun.shadow.camera,{left:-30,right:30,top:26,bottom:-26});
   scene.add(sun);
-  const ground=new THREE.Mesh(new THREE.CircleGeometry(30,56),M(0x8ed07a));
-  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
-  /* 外圈跑道 */
-  const track=new THREE.Mesh(new THREE.RingGeometry(CFG.R-1.9,CFG.R+1.9,72),M(0xd9c89a));
-  track.rotation.x=-Math.PI/2;track.position.y=.02;track.receiveShadow=true;scene.add(track);
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),M(0x8ed07a));
+  ground.rotation.x=-Math.PI/2;ground.position.y=-.22;ground.receiveShadow=true;scene.add(ground);
+  /* 经典方形棋盘：米色底板 + 红色外框（桌面摆一盒大富翁的感觉） */
+  const CS=2.4,TD=1.7,HB=5.5*CS;                            /* 格宽/边格深/半盘 13.2 */
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(HB*2+1.6,.5,HB*2+1.6),M(0xd94f43));
+  frame.position.y=-.25;frame.receiveShadow=true;frame.castShadow=true;scene.add(frame);
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(HB*2+.4,.5,HB*2+.4),M(0xf2ead6));
+  slab.position.y=.02;slab.receiveShadow=true;scene.add(slab);
 
-  /* 盒式格子：顶面贴题型纹理，侧面题型深色 */
+  /* 格子：四角 CS×CS 大格，边条矩形（顶面米色+题型色条，侧面题型深色） */
   const tileMeshes=[];
   MAP.forEach(t=>{
     const inf=tileInfo(t);
-    const a=(t.idx/MAP.length)*Math.PI*2-Math.PI/2;
-    const top=new THREE.MeshBasicMaterial({map:cellTexture(t)});
-    const side=new THREE.MeshLambertMaterial({color:new THREE.Color(inf.dk)});
-    const m=new THREE.Mesh(new THREE.BoxGeometry(CFG.CELL,.55,CFG.CELL),[side,side,top,side,side,side]);
-    m.position.set(Math.cos(a)*CFG.R,.28,Math.sin(a)*CFG.R);
-    m.rotation.y=-a+Math.PI/2;
-    m.castShadow=true;m.receiveShadow=true;
-    scene.add(m);tileMeshes.push(m);
-    t.pos=new THREE.Vector3(Math.cos(a)*(CFG.R-.15),0,Math.sin(a)*(CFG.R-.15));
-    t.mesh=m;
-    /* 特殊格子上方漂浮图标精灵 */
-    if(!(t.type in CATS)){
+    const edge=edgeOf(t);
+    const {gx,gy}=gridOf(t.idx);
+    let w,d,x,z;
+    if(edge==='C'){w=CS;d=CS;x=(gx-5)*CS;z=(gy-5)*CS;}
+    else if(edge==='S'||edge==='N'){w=CS;d=TD;x=(gx-5)*CS;z=(gy===10?1:-1)*(HB-TD/2);}
+    else{w=TD;d=CS;x=(gx===0?-1:1)*(HB-TD/2);z=(gy-5)*CS;}
+    const body=new THREE.Mesh(new THREE.BoxGeometry(w,.5,d),new THREE.MeshLambertMaterial({color:new THREE.Color(inf.dk)}));
+    body.position.set(x,.25,z);body.castShadow=true;body.receiveShadow=true;scene.add(body);tileMeshes.push(body);
+    const topMat=new THREE.MeshBasicMaterial({map:cellTexture(t,edge)});
+    const top=new THREE.Mesh(new THREE.PlaneGeometry(w,d),topMat);
+    top.rotation.x=-Math.PI/2;top.position.set(x,.51,z);
+    scene.add(top);tileMeshes.push(top);
+    t.pos=new THREE.Vector3(x,0,z);
+    t.mesh=body;
+    /* 特殊边格上方漂浮图标精灵（四角不放：大图标已画在格面，飘着会挡棋子） */
+    if(!(t.type in CATS)&&edge!=='C'){
       const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:spriteTex(TILE_IC[t.type]),transparent:true}));
-      sp.scale.set(1.5,1.5,1);sp.position.set(t.pos.x,2.2,t.pos.z);
+      sp.scale.set(1.5,1.5,1);sp.position.set(x,2.6,z);
       scene.add(sp);t.float=sp;
     }
   });
@@ -435,11 +481,18 @@ function init3D(){
   islTop.position.y=.72;islTop.receiveShadow=true;scene.add(islTop);
   const trophy=new THREE.Sprite(new THREE.SpriteMaterial({map:spriteTex('🏆'),transparent:true}));
   trophy.scale.set(3.4,3.4,1);trophy.position.set(0,3.1,0);scene.add(trophy);
+  const banner=new THREE.Sprite(new THREE.SpriteMaterial({map:txCanvas(512,150,c=>{
+    c.fillStyle='#2f6fc0';rr(c,8,8,496,134,67);c.fill();
+    c.lineWidth=8;c.strokeStyle='#ffffff';c.stroke();
+    c.font='900 74px "Microsoft YaHei","Segoe UI Emoji",sans-serif';c.textAlign='center';c.textBaseline='middle';
+    c.fillStyle='#ffd23e';c.fillText('🎲 数学大富翁 🎲',256,78);
+  }),transparent:true}));
+  banner.scale.set(6.2,1.82,1);banner.position.set(0,5.4,0);scene.add(banner);
   const trees=[];
   for(let i=0;i<7;i++){
     const a=i/7*Math.PI*2+.4;const g=new THREE.Group();
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,.9,10),M(0x9a6a3a));trunk.position.y=.45;trunk.castShadow=true;g.add(trunk);
-    const crown=new THREE.Mesh(new THREE.ConeGeometry(.8+Math.random()*.3,1.7,10),M(0x4f9e4a));crown.position.y=1.7;crown.castShadow=true;g.add(crown);
+    const crown=new THREE.Mesh(new THREE.ConeGeometry(.62+Math.random()*.22,1.5,10),M(0x4f9e4a));crown.position.y=1.7;crown.castShadow=true;g.add(crown);
     g.position.set(Math.cos(a)*4.6,.85,Math.sin(a)*4.6);scene.add(g);trees.push(g);
   }
   const clouds=[];
@@ -451,12 +504,10 @@ function init3D(){
     }
     g.position.set(0,9+i*1.3,0);scene.add(g);clouds.push({g,a:i/3*Math.PI*2,rr:16+i*3,sp:.05+i*.017});
   }
-  /* 骰子（6 面点数）：放小岛左前侧，避开底部掷骰按钮 */
+  /* 骰子（6 面点数）：放中央广场右前（树之间），避开底部掷骰按钮 */
   const diceMats=[1,2,3,4,5,6].map(n=>new THREE.MeshBasicMaterial({map:pipsTex(n)}));
   const dice=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.9,1.9),diceMats);
-  dice.position.set(-6.4,1.6,8.4);dice.castShadow=true;scene.add(dice);
-  const diceShadow=new THREE.Mesh(new THREE.CircleGeometry(1.15,20),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.18}));
-  diceShadow.rotation.x=-Math.PI/2;scene.add(diceShadow);
+  dice.position.set(3.6,1.6,4.4);dice.castShadow=true;scene.add(dice);
 
   /* 卡通角色（richman-3d 风格：身体+头+眼睛+腮红+帽子，队色外衣） */
   const pawns=[];
@@ -489,34 +540,35 @@ function init3D(){
     }
     const ring=new THREE.Mesh(new THREE.RingGeometry(.72,1.02,26),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7,side:THREE.DoubleSide}));
     ring.rotation.x=-Math.PI/2;ring.position.y=.06;g.add(ring);
-    g.scale.setScalar(1.45);
+    g.scale.setScalar(1.15);
     return g;
   }
 
-  /* 相机装置：跟随当前角色，可拖动旋转/滚轮缩放（richman-3d follow 思路） */
-  const rig={az:Math.PI/2,pol:.98,dist:36,tx:0,tz:6,fx:null,fz:null,ft:0};
+  /* 相机装置：视角固定（经典大富翁正面俯视 3/4），拖动=平移地图（抓取手感），滚轮缩放
+     取景整体上移 2.2：给底部掷骰按钮让出空间，底边格不被遮挡 */
+  const rig={pol:.8,dist:41,tx:0,tz:2.2,sx:0,sz:2.2};
   let dragging=false,lx=0,ly=0;
   const cv=r.domElement;
+  const PAN=13.5;                                            /* 平移范围（棋盘半宽+余量） */
+  function panScale(){
+    const h=cv.clientHeight||560,w=cv.clientWidth||1600;
+    const visH=2*Math.tan(cam.fov*Math.PI/360)*rig.dist;
+    return {kx:visH*Math.max(1.2,w/h)/w,kz:visH/(h*Math.sin(rig.pol))};
+  }
   cv.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;cv.style.cursor='grabbing';});
   window.addEventListener('pointermove',e=>{if(!dragging)return;
-    rig.az-=(e.clientX-lx)*.005;rig.pol=Math.min(1.25,Math.max(.55,rig.pol-(e.clientY-ly)*.004));
+    const {kx,kz}=panScale();
+    rig.tx=Math.max(-PAN,Math.min(PAN,rig.tx-(e.clientX-lx)*kx));
+    rig.tz=Math.max(-PAN,Math.min(PAN,rig.tz-(e.clientY-ly)*kz));
     lx=e.clientX;ly=e.clientY;});
   window.addEventListener('pointerup',()=>{dragging=false;cv.style.cursor='grab';});
-  cv.addEventListener('wheel',e=>{e.preventDefault();rig.dist=Math.min(60,Math.max(20,rig.dist+e.deltaY*.02));},{passive:false});
+  cv.addEventListener('wheel',e=>{e.preventDefault();rig.dist=Math.min(64,Math.max(20,rig.dist+e.deltaY*.02));},{passive:false});
   function camUpdate(dt){
-    let tx=rig.tx,tz=rig.tz;
-    const act=pawns[S.cur];
-    if(rig.ft>0){rig.ft-=dt;tx=rig.fx;tz=rig.fz;}
-    else if(act){tx=act.position.x*.75;tz=act.position.z*.75;}
-    const k=1-Math.pow(.0018,dt);
-    rig.tx+=(tx-rig.tx)*k;rig.tz+=(tz-rig.tz)*k;
-    cam.position.set(
-      rig.tx+Math.cos(rig.az)*Math.sin(rig.pol)*rig.dist,
-      Math.cos(rig.pol)*rig.dist,
-      rig.tz+Math.sin(rig.az)*Math.sin(rig.pol)*rig.dist);
-    cam.lookAt(rig.tx,1.2,rig.tz);
+    const k=1-Math.pow(.0001,dt);                            /* 平移阻尼 */
+    rig.sx+=(rig.tx-rig.sx)*k;rig.sz+=(rig.tz-rig.sz)*k;
+    cam.position.set(rig.sx,Math.cos(rig.pol)*rig.dist,rig.sz+Math.sin(rig.pol)*rig.dist);
+    cam.lookAt(rig.sx,0,rig.sz);
   }
-  function focusTile(idx){const t=MAP[idx];if(!t)return;rig.fx=t.pos.x;rig.fz=t.pos.z;rig.ft=1.4;}
   function fit(){
     const w=b.clientWidth||1600,h=b.clientHeight||460;
     r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
@@ -558,7 +610,7 @@ function init3D(){
       const t=MAP[(fromIdx+d)%MAP.length];
       const m=new THREE.Sprite(new THREE.SpriteMaterial({map:guideTex(d),transparent:true}));
       m.scale.set(1.0,1.0,1);
-      m.position.set(t.pos.x+.9,1.55,t.pos.z-.9);
+      m.position.set(t.pos.x,1.7,t.pos.z);
       scene.add(m);guides.push(m);
     }
   }
@@ -579,15 +631,14 @@ function init3D(){
       if(p.t>1.6){scene.remove(p.m);p.m.material.dispose();parts.splice(i,1);}}
     clouds.forEach(c=>{c.a+=c.sp*dt;c.g.position.x=Math.cos(c.a)*c.rr;c.g.position.z=Math.sin(c.a)*c.rr;});
     MAP.forEach(t=>{if(t.float){t.float.position.y=2.2+Math.sin(now*.002+t.idx)*.22;}});
-    trophy.position.y=3.1+Math.sin(now*.0016)*.25;
+    trophy.position.y=3.1+Math.sin(now*.0016)*.25;banner.position.y=5.4+Math.sin(now*.0013)*.2;
     if(pulse){pulse.t+=dt;const k=pulse.t/.45;
       const sc=1+Math.sin(Math.min(1,k)*Math.PI)*.22;
       pulse.m.scale.set(sc,1,sc);
       if(k>=1){pulse.m.scale.copy(pulse.base);pulse=null;}}
     if(G3&&G3.diceSpin){dice.rotation.x+=dt*13;dice.rotation.y+=dt*10;dice.rotation.z+=dt*8;
-      dice.position.x+=((-6.4+Math.sin(now*.02)*1.6)-dice.position.x)*.1;}
+      dice.position.x+=((3.6+Math.sin(now*.02)*1.0)-dice.position.x)*.1;}
     else{dice.position.y=1.6+Math.sin(now*.0022)*.14;dice.rotation.y+=dt*.35;}
-    diceShadow.position.set(dice.position.x,.06,dice.position.z);
     pawns.forEach(p=>{if(p.hop>0){p.hop-=dt;const k=1-Math.max(0,p.hop)/.24;
       p.position.y=Math.sin(k*Math.PI)*1.15;
       const sq=1+Math.sin(k*Math.PI)*.14;p.scale.setScalar(p.baseS*sq);
@@ -597,11 +648,17 @@ function init3D(){
   }
   requestAnimationFrame(loop);
   G3={r,scene,cam,dice,pawns,parts,
-    showGuides,hideGuides,focusTile,pulseTile,
-    /* 同格多棋子沿格子切线排队错位：任意镜头角度都不重叠 */
-    pawnOff(ti,idx){const n=Math.max(2,(S&&S.teamN)||4);const a=(idx/MAP.length)*Math.PI*2-Math.PI/2;
-      const k=(ti-(n-1)/2)*.95;
-      return {x:Math.cos(a+Math.PI/2)*k,z:Math.sin(a+Math.PI/2)*k};},
+    showGuides,hideGuides,pulseTile,
+    /* 同格多棋子 2×2 阵型：边条沿行进方向排两列；四角行进方向是斜线（镜头会前后叠），
+       改按世界轴排两列，横向错开保证任意镜头都分得清 */
+    pawnOff(ti,idx){
+      const n=Math.max(2,(S&&S.teamN)||4);
+      const slots=[[-.68,-.44],[.68,-.44],[-.68,.44],[.68,.44],[0,.44]];   /* 2队=并排，3队=两前一后，4队=2×2 */
+      const sl=slots[ti]||slots[0];
+      if(edgeOf(MAP[idx])==='C')return {x:sl[0]*1.25,z:sl[1]*1.25};
+      const a=MAP[(idx+1)%MAP.length],b2=MAP[(idx-1+MAP.length)%MAP.length];
+      let dx=a.pos.x-b2.pos.x,dz=a.pos.z-b2.pos.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+      return {x:dx*sl[0]-dz*sl[1],z:dz*sl[0]+dx*sl[1]};},
     place(p,ti,idx){const t=MAP[idx],o=this.pawnOff(ti,idx);p.position.x=t.pos.x+o.x;p.position.z=t.pos.z+o.z;},
     hopPawn(ti,cells,onDone){
       const p=pawns[ti];let i=0;
@@ -617,7 +674,7 @@ function init3D(){
     },
     setPawn(ti,pos){const p=pawns[ti];this.place(p,ti,pos);
       const t=MAP[pos],nx=MAP[(pos+1)%MAP.length];p.rotation.y=Math.atan2(nx.pos.x-t.pos.x,nx.pos.z-t.pos.z);},
-    addPawn(ti,color,hat){const p=mkPawn(color,hat);p.baseS=1.45;this.place(p,ti,0);
+    addPawn(ti,color,hat){const p=mkPawn(color,hat);p.baseS=1.15;this.place(p,ti,0);
       scene.add(p);pawns[ti]=p;},
     rollDice(n){
       return new Promise(res=>{
@@ -628,7 +685,7 @@ function init3D(){
             const e={1:[0,0,-Math.PI/2],2:[0,0,Math.PI/2],3:[0,0,0],4:[Math.PI,0,0],5:[Math.PI/2,0,0],6:[-Math.PI/2,0,0]}[n];
             const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0],e[1],e[2]));
             dice.quaternion.copy(q);
-            dice.position.x=-6.4;
+            dice.position.x=3.6;
             res();}
         },60);
       });
@@ -642,26 +699,29 @@ function init3D(){
         if(k>=1){p.position.y=0;clearInterval(iv);}},16);},
     reset(){parts.forEach(p=>{scene.remove(p.m);p.m.material.dispose();});parts.length=0;
       pawns.forEach(p=>scene.remove(p));pawns.length=0;hideGuides();
-      rig.tx=0;rig.tz=6;rig.ft=0;}
+      rig.tx=0;rig.tz=0;rig.sx=0;rig.sz=0;}
   };
   b.classList.add('has3d');
 }
 
-/* ================= 2D 兜底 ================= */
+/* ================= 2D 兜底（方形棋盘网格） ================= */
 let B2D=null;
 function init2D(){
   const b2=$('battle2d');b2.innerHTML='';
-  const cx=50,cy=50,R=40;
+  const SP=8.4;                                             /* 每格间距（百分比） */
   MAP.forEach(t=>{
     const inf=tileInfo(t);
-    const a=(t.idx/MAP.length)*Math.PI*2-Math.PI/2;
+    const edge=edgeOf(t);
+    const {gx,gy}=gridOf(t.idx);
     const d=document.createElement('div');d.className='b2cell';d.id='b2c'+t.idx;
-    d.style.left=(cx+Math.cos(a)*R)+'%';d.style.top=(cy+Math.sin(a)*R*.8)+'%';
-    d.style.width='clamp(30px,4.4vw,54px)';d.style.height='clamp(30px,4.4vw,54px)';
+    d.style.left=(50+(gx-5)*SP)+'%';d.style.top=(50+(gy-5)*SP*.92)+'%';
+    if(edge==='C'){d.style.width='clamp(40px,5.6vw,72px)';d.style.height='clamp(40px,5.6vw,72px)';d.style.fontSize='clamp(18px,2.6vh,30px)';}
+    else if(edge==='S'||edge==='N'){d.style.width='clamp(44px,6vw,80px)';d.style.height='clamp(26px,3.6vw,48px)';}
+    else{d.style.width='clamp(26px,3.6vw,48px)';d.style.height='clamp(44px,6vw,80px)';}
     d.style.background=inf.col;
     d.textContent=inf.ic;
     d.title=inf.nm;
-    b2.appendChild(d);t.pos2={x:cx+Math.cos(a)*R,y:cy+Math.sin(a)*R*.8};
+    b2.appendChild(d);t.pos2={x:50+(gx-5)*SP,y:50+(gy-5)*SP*.92};
   });
   B2D={pawns:[],
     setPawn(ti,pos){const o=MAP[pos].pos2;let p=B2D.pawns[ti];
@@ -671,7 +731,7 @@ function init2D(){
       B2D.setPawn(ti,cells[i]);SND.hop();i++;setTimeout(step,250);};step();},
     addPawn(ti){B2D.setPawn(ti,0);},
     rollDice(){SND.hop();return Promise.resolve();},
-    showGuides(){},hideGuides(){},focusTile(){},pulseTile(){},burstAt(){},floatAt(){},cheer(){},
+    showGuides(){},hideGuides(){},pulseTile(){},burstAt(){},floatAt(){},cheer(){},
     reset(){B2D.pawns.forEach(p=>p&&p.remove());B2D.pawns=[];}};
   $('battle').classList.add('no3d');
 }
@@ -739,7 +799,6 @@ function doRoll(forced){
   Promise.resolve(pr).then(async()=>{
     log(t.name+' 掷出 '+n+' 点 🎲');
     const cells=[];for(let s2=1;s2<=n;s2++)cells.push((t.pos+s2)%MAP.length);
-    if(G3)G3.focusTile(cells[cells.length-1]);
     await (G3?G3.hopPawn(S.teams.indexOf(t),cells):B2D.hopPawn(S.teams.indexOf(t),cells));
     const passed=cells.includes(0);
     t.pos=cells[cells.length-1];
@@ -955,7 +1014,6 @@ async function moveStep(t,n){
   const cells=[];
   if(n>0){for(let s2=1;s2<=n;s2++)cells.push((t.pos+s2)%MAP.length);}
   else{for(let s2=1;s2<=-n;s2++)cells.push((t.pos-s2+MAP.length)%MAP.length);}
-  if(G3)G3.focusTile(cells[cells.length-1]);
   await (G3?G3.hopPawn(S.teams.indexOf(t),cells):B2D.hopPawn(S.teams.indexOf(t),cells));
   t.pos=cells[cells.length-1];
 }
@@ -1092,7 +1150,7 @@ $('fullBtn').addEventListener('click',async()=>{try{if(!document.fullscreenEleme
     S.teams[0].gold=35;S.teams[0].stars=1;
     S.teams[1].gold=20;S.teams[1].stars=1;
     S.cur=0;renderHUD();
-    if(G3){G3.setPawn(0,11);S.teams[0].pos=11;G3.focusTile(11);G3.showGuides(11);}
+    if(G3){G3.setPawn(0,11);S.teams[0].pos=11;G3.showGuides(11);}
   }
   if(qs.has('win')){
     S.teams[0].stars=3;S.teams[1].stars=1;
@@ -1103,7 +1161,7 @@ $('fullBtn').addEventListener('click',async()=>{try{if(!document.fullscreenEleme
 })();
 
 /* 测试钩子 */
-window.__T={S,CFG,MAP,CATS,PPT_BANK,drawQuestion,startGame,doRoll,endGame,startTurn,openShop,drawCard,giveStar,askQuiz};
+window.__T={S,CFG,MAP,CATS,PPT_BANK,gridOf,edgeOf,drawQuestion,startGame,doRoll,endGame,startTurn,openShop,drawCard,giveStar,askQuiz};
 </script>
 </body>
 </html>

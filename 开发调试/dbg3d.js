@@ -20,7 +20,7 @@ html = html.replace('</body>', [
   '    o.geoms=G3.r.info&&G3.r.info.memory?G3.r.info.memory.geometries:\'?\';',
   '    var m=MAP[3].mesh; o.tilePos=m.position.toArray().map(function(v){return Math.round(v*10)/10});',
   '    o.tileVis=m.visible; o.tileParent=!!m.parent;',
-  '    o.pawns=G3.pawns.length;',
+  '    o.pawns=G3.pawns.length;o.pawnPos=G3.pawns.map(function(p){return [Math.round(p.position.x*10)/10,Math.round(p.position.z*10)/10];});o.cam=G3.cam.position.toArray().map(function(v){return Math.round(v);});o.tris=G3.r.info.render.triangles;',
   '  }',
   '  document.getElementById(\'__dbg\').textContent=JSON.stringify(o);',
   '  }catch(e){document.getElementById(\'__dbg\').textContent=\'ERR \'+(e.stack||e);}',

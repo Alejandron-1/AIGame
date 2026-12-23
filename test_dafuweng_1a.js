@@ -134,17 +134,28 @@ const evalCalc = t => {           /* “a + b − c = ?”安全求值（仅数�
   return Function('return ' + m.replace(/−/g,'-'))();
 };
 
-/* 1. 地图结构 */
+/* 1. 地图结构（经典方形棋盘：四角大格 + 边条题型格） */
 __okT(T.MAP.length === 40, '1 地图 40 格', String(T.MAP.length));
 const cnt = {};
 T.MAP.forEach(t => cnt[t.type] = (cnt[t.type] || 0) + 1);
-__okT(JSON.stringify(cnt) === JSON.stringify({g:1,add:6,sub:4,word:5,c:2,gt:3,seq:3,s:2,mix:4,cmp:2,t:2,pair:3,z:2,b:1}),
+__okT(JSON.stringify(cnt) === JSON.stringify({g:1,add:6,sub:5,word:6,c:2,gt:3,seq:3,mix:3,t:2,cmp:2,pair:3,s:2,z:1,b:1}),
   '1b 题型格分布', JSON.stringify(cnt));
+__okT(T.MAP[0].type === 'g' && T.MAP[10].type === 't' && T.MAP[20].type === 't' && T.MAP[30].type === 'b',
+  '1c 四角为固定大格(起点/星星/星星/金币雨)',
+  [0,10,20,30].map(i => i + ':' + T.MAP[i].type).join(' '));
+const gc = [T.gridOf(0), T.gridOf(10), T.gridOf(20), T.gridOf(30), T.gridOf(5), T.gridOf(39)];
+__okT(gc[0].gx === 10 && gc[0].gy === 10 && gc[1].gx === 0 && gc[1].gy === 10 &&
+  gc[2].gx === 0 && gc[2].gy === 0 && gc[3].gx === 10 && gc[3].gy === 0 &&
+  gc[4].gx === 5 && gc[4].gy === 10 && gc[5].gx === 10 && gc[5].gy === 9,
+  '1d 网格坐标(右下角起点顺时针)', JSON.stringify(gc));
+__okT(T.edgeOf(T.MAP[0]) === 'C' && T.edgeOf(T.MAP[5]) === 'S' && T.edgeOf(T.MAP[15]) === 'W' &&
+  T.edgeOf(T.MAP[25]) === 'N' && T.edgeOf(T.MAP[35]) === 'E', '1e 边条方位正确',
+  [0,5,15,25,35].map(i => T.edgeOf(T.MAP[i])).join('/'));
 let adj = null;
 for (let i = 0; i < T.MAP.length; i++) if (T.MAP[i].type === T.MAP[(i+1)%T.MAP.length].type) { adj = i; break; }
-__okT(adj === null, '1c 无相邻同类格', 'idx ' + adj);
-__okT(T.MAP.every(t => t.type === 'g' || ['c','s','t','b','z'].includes(t.type) || T.CATS[t.type]), '1d 格子类型全部合法');
-Object.keys(T.CATS).forEach(k => __okT(cnt[k] >= 2, '1e 题型 ' + k + ' 至少 2 格', String(cnt[k])));
+__okT(adj === null, '1f 无相邻同类格', 'idx ' + adj);
+__okT(T.MAP.every(t => t.type === 'g' || ['c','s','t','b','z'].includes(t.type) || T.CATS[t.type]), '1g 格子类型全部合法');
+Object.keys(T.CATS).forEach(k => __okT(cnt[k] >= 2, '1h 题型 ' + k + ' 至少 2 格', String(cnt[k])));
 
 /* 2. 课件题库忠实性（数与代数.pptx 15 页 43 题） */
 const B = T.PPT_BANK;
