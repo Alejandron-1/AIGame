@@ -449,8 +449,10 @@ function init3D(){
   const slab=new THREE.Mesh(new THREE.BoxGeometry(HB*2+.4,.6,HB*2+.4),M(0xf2ead6));
   slab.position.y=-.27;slab.receiveShadow=true;scene.add(slab);
 
-  /* 格子：四角 CS×CS 大格，边条矩形（加厚块体，立体感；顶面米色+题型色条，侧面题型深色） */
+  /* 格子：四角 CS×CS 大格，边条矩形（加厚块体，立体感；顶面米色+题型色条，侧面题型深色）
+     每格带轻微高低差（±0.3 内，四角略抬升）——棋子走动时会有上台阶/下台阶的感觉 */
   const tileMeshes=[];
+  MAP.forEach(t=>{t.h=.2*Math.sin(t.idx*.83)+.1*Math.sin(t.idx*2.1+2)+(t.idx%10===0?.15:0);});
   MAP.forEach(t=>{
     const inf=tileInfo(t);
     const edge=edgeOf(t);
@@ -459,11 +461,12 @@ function init3D(){
     if(edge==='C'){w=CS;d=CS;x=(gx-5)*CS;z=(gy-5)*CS;}
     else if(edge==='S'||edge==='N'){w=CS;d=TD;x=(gx-5)*CS;z=(gy===10?1:-1)*(HB-TD/2);}
     else{w=TD;d=CS;x=(gx===0?-1:1)*(HB-TD/2);z=(gy-5)*CS;}
-    const body=new THREE.Mesh(new THREE.BoxGeometry(w,TT,d),new THREE.MeshLambertMaterial({color:new THREE.Color(inf.dk)}));
-    body.position.set(x,TT/2,z);body.castShadow=true;body.receiveShadow=true;scene.add(body);tileMeshes.push(body);
+    const th=TT+t.h;                                      /* 本格顶面高度 = 基础高 + 起伏 */
+    const body=new THREE.Mesh(new THREE.BoxGeometry(w,th,d),new THREE.MeshLambertMaterial({color:new THREE.Color(inf.dk)}));
+    body.position.set(x,th/2,z);body.castShadow=true;body.receiveShadow=true;scene.add(body);tileMeshes.push(body);
     const topMat=new THREE.MeshBasicMaterial({map:cellTexture(t,edge)});
     const top=new THREE.Mesh(new THREE.PlaneGeometry(w,d),topMat);
-    top.rotation.x=-Math.PI/2;top.position.set(x,TT+.01,z);
+    top.rotation.x=-Math.PI/2;top.position.set(x,th+.01,z);
     scene.add(top);tileMeshes.push(top);
     t.pos=new THREE.Vector3(x,0,z);
     t.mesh=body;
@@ -614,7 +617,7 @@ function init3D(){
       const t=MAP[(fromIdx+d)%MAP.length];
       const m=new THREE.Sprite(new THREE.SpriteMaterial({map:guideTex(d),transparent:true}));
       m.scale.set(1.0,1.0,1);
-      m.position.set(t.pos.x,1.7,t.pos.z);
+      m.position.set(t.pos.x,TT+t.h+.9,t.pos.z);
       scene.add(m);guides.push(m);
     }
   }
@@ -643,9 +646,10 @@ function init3D(){
       dice.position.x+=((3.6+Math.sin(now*.02)*1.0)-dice.position.x)*.1;}
     else{dice.position.y=2.15+Math.sin(now*.0022)*.14;dice.rotation.y+=dt*.35;}
     pawns.forEach(p=>{if(p.hop>0){p.hop-=dt;const k=1-Math.max(0,p.hop)/.42;
-      p.position.y=TT+Math.sin(k*Math.PI)*1.55;
+      const base=p.y0+(p.y1-p.y0)*k;                        /* 起止格高度插值：上台阶/下台阶 */
+      p.position.y=base+Math.sin(k*Math.PI)*1.55;
       const sq=1+Math.sin(k*Math.PI)*.14;p.scale.setScalar(p.baseS*sq);
-      if(p.hop<=0){p.hop=0;p.position.y=TT;p.scale.setScalar(p.baseS);}}});
+      if(p.hop<=0){p.hop=0;p.position.y=p.y1;p.scale.setScalar(p.baseS);}}});
     camUpdate(dt);
     r.render(scene,cam);
   }
@@ -674,13 +678,17 @@ function init3D(){
         const dx=t.pos.x-p.position.x,dz=t.pos.z-p.position.z;
         if(dx||dz)p.rotation.y=Math.atan2(dx,dz);
         this.place(p,ti,cells[i]);
+        p.y0=p.y1!=null?p.y1:TT+MAP[0].h;                  /* 从当前格面高度 */
+        p.y1=TT+t.h;                                       /* 跳到目标格面高度 */
         p.hop=.42;SND.hop();
         i++;setTimeout(step,430);
       };step();
     },
-    setPawn(ti,pos){const p=pawns[ti];this.place(p,ti,pos);p.position.y=TT;
+    setPawn(ti,pos){const p=pawns[ti];this.place(p,ti,pos);
+      p.y0=p.y1=TT+MAP[pos].h;p.position.y=p.y1;
       const t=MAP[pos],nx=MAP[(pos+1)%MAP.length];p.rotation.y=Math.atan2(nx.pos.x-t.pos.x,nx.pos.z-t.pos.z);},
-    addPawn(ti,color,hat){const p=mkPawn(color,hat);p.baseS=1.15;this.place(p,ti,0);p.position.y=TT;
+    addPawn(ti,color,hat){const p=mkPawn(color,hat);p.baseS=1.15;this.place(p,ti,0);
+      p.y0=p.y1=TT+MAP[0].h;p.position.y=p.y1;
       scene.add(p);pawns[ti]=p;},
     rollDice(n){
       return new Promise(res=>{
@@ -699,10 +707,10 @@ function init3D(){
     burstAt(ti,kind,n){burst(pawns[ti]?pawns[ti].position:MAP[0].pos,kind,n);},
     floatAt(ti,txt,col){floatText(pawns[ti]?pawns[ti].position:MAP[0].pos,txt,col);},
     cheer(ti){const p=pawns[ti];if(!p)return;
-      const t0=performance.now();
+      const t0=performance.now();const gy=p.y1!=null?p.y1:TT;
       const iv=setInterval(()=>{const k=(performance.now()-t0)/560;
-        p.position.y=TT+Math.sin(Math.min(1,k)*Math.PI)*1.35;
-        if(k>=1){p.position.y=TT;clearInterval(iv);}},16);},
+        p.position.y=gy+Math.sin(Math.min(1,k)*Math.PI)*1.35;
+        if(k>=1){p.position.y=gy;clearInterval(iv);}},16);},
     reset(){parts.forEach(p=>{scene.remove(p.m);p.m.material.dispose();});parts.length=0;
       pawns.forEach(p=>scene.remove(p));pawns.length=0;hideGuides();
       rig.tx=0;rig.tz=0;rig.sx=0;rig.sz=0;}
