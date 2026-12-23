@@ -1,15 +1,13 @@
 /* =====================================================================
-   数学大富翁-数与代数（一年级上）· 同步逻辑回归测试
-   覆盖：地图结构 / 题型格映射（跳到加法格出加法题）/ 课件题库忠实性 /
-        生成器合法性（无负数、≤10）/ 落地出题徽章 / 星星胜利
-   3D 与回合全链路由无头浏览器真实跑验收
+   数学大富翁-数与代数 · 我的世界版 同步逻辑回归测试
+   覆盖：方块地图结构 / 课件 15 页题库忠实性 / 页序翻题 / 对错判定加分 /
+        无键盘无计时 / 15 页答完自然结算
    ===================================================================== */
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
 
 const HTML = 'C:/Users/aa109/Desktop/AIGame/小学一年级/数学大富翁-数与代数.html';
-const ENG = 'C:/Users/aa109/Desktop/AIGame/小学一年级/出题引擎.js';
 const OUT = 'C:/Users/aa109/Desktop/AIGame/test_dafuweng_1a_result.txt';
 
 let pass = 0, fail = 0;
@@ -104,7 +102,6 @@ const doc = {
 };
 const windowStub = {
   document: doc, addEventListener() {}, AudioContext: undefined,
-  prompt: () => 3,
   localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }
 };
 const sandbox = {
@@ -117,122 +114,72 @@ const sandbox = {
 };
 sandbox.globalThis = sandbox; sandbox.self = sandbox;
 sandbox.window.THREE = undefined;
+sandbox.__okT = (cond, name, extra) => ok(!!cond, name, extra);
 
 vm.createContext(sandbox);
-sandbox.__okT = (cond, name, extra) => ok(!!cond, name, extra);
 let err = null;
 try {
-  vm.runInContext(fs.readFileSync(ENG, 'utf8'), sandbox, { filename: '出题引擎.js' });
   const code = fs.readFileSync(HTML, 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
   const TEST = `
 const T = window.__T;
 const $ = id => document.getElementById(id);
-const num = v => { const n = Number(v); return Number.isFinite(n) ? n : NaN; };
-const evalCalc = t => {           /* “a + b − c = ?”安全求值（仅数字和 + − ） */
-  const m = t.replace(/=/g,'').replace(/\\?/g,'').trim().replace(/\\s+/g,' ');
-  if (!/^[0-9 ]+[+−-][0-9 ]+([+−-][0-9 ]+)?$/.test(m)) return NaN;
-  return Function('return ' + m.replace(/−/g,'-'))();
-};
 
-/* 1. 地图结构（经典方形棋盘：四角大格 + 边条题型格） */
+/* 1. 方块地图结构 */
 __okT(T.MAP.length === 40, '1 地图 40 格', String(T.MAP.length));
-const cnt = {};
-T.MAP.forEach(t => cnt[t.type] = (cnt[t.type] || 0) + 1);
-__okT(JSON.stringify(cnt) === JSON.stringify({g:1,add:6,sub:5,word:6,c:2,gt:3,seq:3,mix:3,t:2,cmp:2,pair:3,s:2,z:1,b:1}),
-  '1b 题型格分布', JSON.stringify(cnt));
-__okT(T.MAP[0].type === 'g' && T.MAP[10].type === 't' && T.MAP[20].type === 't' && T.MAP[30].type === 'b',
-  '1c 四角为固定大格(起点/星星/星星/金币雨)',
-  [0,10,20,30].map(i => i + ':' + T.MAP[i].type).join(' '));
+__okT([0,10,20,30].every(i => T.MAP[i].block === 'gold'), '1b 四角为金块',
+  [0,10,20,30].map(i => T.MAP[i].block).join(','));
+__okT(T.MAP.every(t => t.block === 'gold' || ['grass','dirt','sand','planks','cobble','log','lapis','brick'].includes(t.block)), '1c 方块类型合法');
 const gc = [T.gridOf(0), T.gridOf(10), T.gridOf(20), T.gridOf(30), T.gridOf(5), T.gridOf(39)];
 __okT(gc[0].gx === 10 && gc[0].gy === 10 && gc[1].gx === 0 && gc[1].gy === 10 &&
   gc[2].gx === 0 && gc[2].gy === 0 && gc[3].gx === 10 && gc[3].gy === 0 &&
   gc[4].gx === 5 && gc[4].gy === 10 && gc[5].gx === 10 && gc[5].gy === 9,
   '1d 网格坐标(右下角起点顺时针)', JSON.stringify(gc));
 __okT(T.edgeOf(T.MAP[0]) === 'C' && T.edgeOf(T.MAP[5]) === 'S' && T.edgeOf(T.MAP[15]) === 'W' &&
-  T.edgeOf(T.MAP[25]) === 'N' && T.edgeOf(T.MAP[35]) === 'E', '1e 边条方位正确',
-  [0,5,15,25,35].map(i => T.edgeOf(T.MAP[i])).join('/'));
-let adj = null;
-for (let i = 0; i < T.MAP.length; i++) if (T.MAP[i].type === T.MAP[(i+1)%T.MAP.length].type) { adj = i; break; }
-__okT(adj === null, '1f 无相邻同类格', 'idx ' + adj);
-__okT(T.MAP.every(t => t.type === 'g' || ['c','s','t','b','z'].includes(t.type) || T.CATS[t.type]), '1g 格子类型全部合法');
-Object.keys(T.CATS).forEach(k => __okT(cnt[k] >= 2, '1h 题型 ' + k + ' 至少 2 格', String(cnt[k])));
+  T.edgeOf(T.MAP[25]) === 'N' && T.edgeOf(T.MAP[35]) === 'E', '1e 边条方位正确');
 
-/* 2. 课件题库忠实性（数与代数.pptx 15 页 43 题） */
-const B = T.PPT_BANK;
-const has = (arr, t, a) => arr.some(q => q.t === t && q.a === a);
-__okT(B.add.length === 17, '2 add 课件 17 题', String(B.add.length));
-__okT(has(B.add, '0 + 7 = ?', '7') && has(B.add, '1 + 9 = ?', '10') && has(B.add, '4 + 6 = ?', '10'), '2b add 锚点题');
-__okT(B.sub.length === 3 && has(B.sub, '9 − 4 = ?', '5'), '2c sub 课件 3 题');
-__okT(has(B.mix, '10 − 3 + 1 = ?', '8'), '2d mix 连加减课件原题');
-__okT(has(B.cmp, '7 比 4 多多少？', '3') && has(B.cmp, '6 比 9 少多少？', '3'), '2e cmp 比多少课件原题');
-__okT(has(B.cmp, '图上有 4 只松鼠，画的 ○ 要比松鼠多，○ 至少要画几个？', '5'), '2f 画一画松鼠题');
-__okT(has(B.gt, '8 ○ 10，○ 里填 >、< 还是 =？', '<') && has(B.gt, '6 ○ 6，○ 里填 >、< 还是 =？', '=') && has(B.gt, '9 ○ 3，○ 里填 >、< 还是 =？', '>'), '2g S1 三道比大小');
-__okT(has(B.gt, '7 = 5 + □，□ 里是几？', '2') && has(B.gt, '1 ＜ □，□ 最小能填几？', '2') && has(B.gt, '10 ＞ □，□ 最大能填几？', '9'), '2h S13 填一填');
-__okT(has(B.word, '10 只小鸟飞走 3 只，又飞来 1 只，现在共有多少只小鸟？', '8'), '2i S5 小鸟应用题');
-__okT(has(B.word, '草地上左边有 6 只小猴，右边有 4 只，一共有几只小猴？', '10'), '2j S9 看图列式');
-__okT(has(B.word, '一共拔了 10 棵白菜，篮子外面放着 2 棵，篮子里有几棵？', '8'), '2k S9 白菜');
-__okT(B.word.some(q => q.a === '拿水桶的多' && q.ch && q.ch.includes('拿水桶的多')), '2l S7 看图比多少');
-__okT(has(B.seq, '毛毛虫按顺序数数：5、□、7、□、9、□……从前往后第一个 □ 是几？', '6'), '2m S8 毛毛虫');
-__okT(has(B.seq, '饮水机前有 9 个小朋友排队，从前往后数，第 5 个小朋友前面有几人？', '4'), '2n S11 排队');
-__okT(B.pair.length === 7 && has(B.pair, '哪个算式和 2 + 8 得数相同（是好朋友）？', '10 + 0'), '2o S12 连线找朋友');
+/* 2. 课件 15 页题库（忠实页序） */
+const P = T.PAGES;
+__okT(P.length === 15, '2 课件 15 页', String(P.length));
+const cnts = P.map(pg => pg.qs.length).join(',');
+__okT(cnts === '3,2,2,3,1,1,1,2,2,2,1,1,4,12,1', '2b 每页题数与课件一致', cnts);
+__okT(P.every(pg => pg.ref && pg.ref.length), '2c 每页都有老师参考答案');
+__okT(P[0].qs[0].indexOf('8 ○ 10') >= 0 && P[0].qs[1].indexOf('6 ○ 6') >= 0 && P[0].qs[2].indexOf('9 ○ 3') >= 0, '2d 第1页三道比大小');
+__okT(P[3].qs[0] === '0 + 7 = ?' && P[3].qs[1] === '9 − 4 = ?' && P[3].qs[2] === '10 − 3 + 1 = ?', '2e 第4页三道口算');
+__okT(P[4].qs[0].indexOf('10 只小鸟飞走 3 只') >= 0 && P[4].vis.indexOf('🐦') >= 0, '2f 第5页小鸟应用题+图示');
+__okT(P[7].qs[0].indexOf('5、□、7') >= 0 && P[7].qs[1].indexOf('10、8、□') >= 0, '2g 第8页毛毛虫');
+__okT(P[11].qs[0].indexOf('连一连') >= 0 && P[11].qs[0].indexOf('2＋8') >= 0, '2h 第12页连线');
+__okT(P[12].qs.length === 4 && P[12].qs[0].indexOf('1 ＜ □') >= 0, '2i 第13页填一填4题');
+__okT(P[13].qs.length === 12 && P[13].qs[0] === '6＋2＝' && P[13].qs[11] === '1＋9＝', '2j 第14页12道口算');
+__okT(P[14].qs[0].indexOf('小女孩喂鸟') >= 0, '2k 第15页看图提问');
 
-/* 3. 题型映射：跳到加法格必出加法题 */
+/* 3. 人物与开局 */
 T.startGame();
-__okT(T.S.phase === 'run' && T.S.teams.length === 4, '3 开局 4 队运行');
-const probe = {};
-['add','sub','mix','cmp','gt','word','pair','seq'].forEach(cat => {
-  T.S.used = {};
-  for (let i = 0; i < 40; i++) {
-    const q = T.drawQuestion(cat, '标准');
-    if (q.cat !== cat) { probe[cat] = 'cat=' + q.cat; break; }
-    if (q.ch) {
-      if (!q.ch.includes(q.a)) { probe[cat] = '答案不在选项:' + q.t; break; }
-      if (q.ch.filter(c => c === q.a).length !== 1) { probe[cat] = '答案不唯一:' + q.t; break; }
-    } else {
-      const n = num(q.a);
-      if (!(n >= 0 && n <= 10)) { probe[cat] = '答案超界(' + q.a + '):' + q.t; break; }
-    }
-    const v = evalCalc(q.t);
-    if (!isNaN(v) && v !== num(q.a)) { probe[cat] = '算式与答案不符:' + q.t + '=' + q.a; break; }
-  }
-});
-__okT(!Object.keys(probe).length, '3b 各题型 40 抽样全合法', JSON.stringify(probe));
+__okT(T.S.phase === 'run' && T.S.teams.length === 4 && T.S.page === 0, '3 开局 4 队从第 1 页开始');
+__okT(T.CHARS.length === 4 && ['steve','villager','alex','creeper'].every(k => T.CHARS.some(c => c.kind === k)), '3b 四款我的世界人物');
 
-/* 3c. 课件题抽完自动落生成器 */
-T.S.used = {};
-Object.keys(T.PPT_BANK).forEach(cat => T.PPT_BANK[cat].forEach((q, i) => { T.S.used[cat + ':' + i] = 1; }));
-let genBad = null, genCnt = 0;
-['add','sub','mix','cmp','gt','word','pair','seq'].forEach(cat => {
-  for (let i = 0; i < 200; i++) {
-    const q = T.drawQuestion(cat, '挑战');
-    genCnt++;
-    if (q.src !== '生成') { genBad = cat + ' 未走生成器'; break; }
-    if (q.ch) { if (!q.ch.includes(q.a)) { genBad = cat + ' 选项缺答案 ' + q.t; break; } }
-    else { const n = num(q.a); if (!(n >= 0 && n <= 10)) { genBad = cat + ' 越界 ' + q.a + ' ' + q.t; break; }
-      const v = evalCalc(q.t); if (!isNaN(v) && v !== n) { genBad = cat + ' 算式不符 ' + q.t; break; } }
-  }
-});
-__okT(!genBad, '3c 生成器 1600 抽样无负数无超纲', genBad || (genCnt + ' 题'));
+/* 4. 翻页答题：对/错判定（无键盘无计时） */
+T.askPage(T.S.teams[0]);
+__okT($('quiz').classList.contains('show'), '4a 翻开答题面板');
+__okT($('qPg').textContent.indexOf('第 1 / 15 页') >= 0, '4b 页码=第1页', $('qPg').textContent);
+__okT($('qPages').querySelectorAll('.qp').length === 3, '4c 第1页展示全部3题');
+__okT($('qRef').textContent.indexOf('8＜10') >= 0, '4d 老师参考答案显示');
+__okT(!$('qPages').querySelector('button'), '4e 题目区无按钮/键盘');
+$('jBad').onclick();
+__okT(T.S.teams[0].score === 0 && T.S.page === 1, '4f 判错不加分、翻到第2页',
+  'score=' + T.S.teams[0].score + ' page=' + T.S.page);
+T.askPage(T.S.teams[1]);
+$('jGood').onclick();
+__okT(T.S.teams[1].score === 1 && T.S.page === 2, '4g 判对+1分、翻到第3页',
+  'score=' + T.S.teams[1].score + ' page=' + T.S.page);
+__okT(T.S.teams[0].pos === 0 && T.S.teams[1].pos === 0, '4h 判定不移动棋子（掷骰才移动）');
 
-/* 4. 落地出题徽章（跳到加法格 → 面板显示加法格 + 加法题） */
-const catTile = c => T.MAP.findIndex(t => t.type === c);
-const badge = {};
-['add','sub','mix','cmp','gt','word','pair','seq'].forEach(cat => {
-  T.S.phase = 'run'; T.S.ended = false; T.S.teams[0].pos = catTile(cat);
-  T.S.teams[0].judging = false;
-  T.askQuiz(T.S.teams[0], cat);          /* 挂起 Promise（等点击），无妨 */
-  const name = T.CATS[cat].nm;
-  const okBadge = $('qCat').textContent.includes(name) && $('qText').textContent.length > 3;
-  if (!okBadge) badge[cat] = $('qCat').textContent + '|' + $('qText').textContent;
-  T.S.teams[0].judging = false;
-});
-__okT(!Object.keys(badge).length, '4 落格出题徽章与题面一致', JSON.stringify(badge));
-
-/* 5. 星星胜利 */
-T.S.phase = 'run'; T.S.ended = false;
-T.giveStar(T.S.teams[1], '测试'); T.giveStar(T.S.teams[1], '测试'); T.giveStar(T.S.teams[1], '测试');
-__okT(T.S.teams[1].stars === 3 && T.S.ended, '5 集齐 3 星触发终局');
-__okT($('winnerBig').textContent.includes('蓝队'), '5b 胜者展示', $('winnerBig').textContent);
+/* 5. 15 页答完自然结算 */
+T.S.phase = 'run'; T.S.page = 14;
+T.askPage(T.S.teams[2]);
+__okT($('qPg').textContent.indexOf('第 15 / 15 页') >= 0, '5a 最后一页页码');
+$('jGood').onclick();
+__okT(T.S.teams[2].score === 1 && T.S.phase === 'over', '5b 答完第15页自动结算');
+__okT($('winnerBig').textContent.length > 1, '5c 胜者展示', $('winnerBig').textContent);
 `;
   vm.runInContext(code + '\n;(function(){\n' + TEST + '\n})();', sandbox, { filename: 'game.js' });
 } catch (e) {
@@ -241,7 +188,7 @@ __okT($('winnerBig').textContent.includes('蓝队'), '5b 胜者展示', $('winne
 }
 
 const lines = [];
-lines.push('数学大富翁-数与代数 逻辑回归：' + pass + ' 通过 / ' + fail + ' 失败');
+lines.push('数学大富翁-数与代数(我的世界版) 逻辑回归：' + pass + ' 通过 / ' + fail + ' 失败');
 if (err) lines.push('脚本异常: ' + err.message);
 fails.forEach(f => lines.push('  FAIL ' + f));
 lines.push('');

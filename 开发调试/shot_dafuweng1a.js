@@ -1,8 +1,8 @@
 /* =====================================================================
-   数学大富翁-数与代数 · 无头浏览器真实跑验收
-   1) 全链路：开局→掷骰→落格→按题型出题→作答(错→重试→对/显示答案)→换队
+   数学大富翁-数与代数 · 我的世界版 无头浏览器真实跑验收
+   1) 全链路：开局→掷骰→落格→按课件页序翻题→老师判定(对+1/错不加分)→换队→15页结算
    2) 3D/2D 兜底两套都跑
-   3) 截图：设置页 / 3D 棋盘 / 中局 / 结算
+   3) 截图：设置页 / 3D 棋盘 / 答题页 / 中局 / 结算 / 2D
    ===================================================================== */
 'use strict';
 const fs = require('fs');
@@ -15,7 +15,7 @@ const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 if (!fs.existsSync(OUT)) fs.mkdirSync(OUT, { recursive: true });
 
-/* ---------- 探针页：注入自动玩法（base 指回原目录，保证 three.min.js/出题引擎.js 可加载） ---------- */
+/* ---------- 探针页：注入自动玩法（base 指回原目录，保证 three.min.js 可加载） ---------- */
 let html = fs.readFileSync(SRC, 'utf8');
 html = html.replace('<head>', '<head><base href="file:///C:/Users/aa109/Desktop/AIGame/%E5%B0%8F%E5%AD%A6%E4%B8%80%E5%B9%B4%E7%BA%A7/">');
 html = html.replace('</body>', `
@@ -26,104 +26,77 @@ window.addEventListener('load', function(){ setTimeout(function(){
   var R = { mode: document.getElementById('battle').classList.contains('has3d') ? '3D' : '2D',
             steps: [], errors: [] };
   function step(name, fn){ try { fn(); R.steps.push(name); } catch(e){ R.errors.push(name + ': ' + e.message); } }
-  var qs = new URLSearchParams(location.search);
 
   step('开局', function(){
     if (S.phase !== 'run') throw new Error('phase=' + S.phase);
     if (S.teams.length !== 4) throw new Error('teams=' + S.teams.length);
-    R.pawns3d = !!(window.__T && document.querySelector('#battle3d canvas')) || document.querySelector('.b2pawn');
+    if (S.page !== 0) throw new Error('page=' + S.page);
+    R.pawns3d = !!(document.querySelector('#battle3d canvas')) || !!document.querySelector('.b2pawn');
   });
-  /* 已知点数掷骰（遥控骰子路径之外的 doRoll(forced)） */
-  step('掷骰3点落在add格', function(){
+  step('掷骰1点走一格', function(){
     S.cur = 0; S.rolled = false;
     document.getElementById('rollBtn').classList.remove('show');
-    T.doRoll(1);                      /* MAP[1] = add */
+    T.doRoll(1);
   });
   setTimeout(function(){
-    step('出题徽章=加法格', function(){
+    step('翻开第1页全部3题', function(){
       var quiz = document.getElementById('quiz');
       if (!quiz.classList.contains('show')) throw new Error('答题面板未弹出');
-      var cat = document.getElementById('qCat').textContent;
-      if (cat.indexOf('加法') < 0) throw new Error('徽章=' + cat);
-      R.qText = document.getElementById('qText').textContent;
-      R.qVis = document.getElementById('qVis').style.display !== 'none';
-      R.slots = document.querySelectorAll('#qSlots .s').length;
-      R.choices = document.querySelectorAll('#qChoices button').length;
+      var pg = document.getElementById('qPg').textContent;
+      if (pg.indexOf('第 1 / 15 页') < 0) throw new Error('页码=' + pg);
+      R.qCount = document.querySelectorAll('#qPages .qp').length;
+      if (R.qCount !== 3) throw new Error('第1页应3题，实际' + R.qCount);
+      R.qRef = document.getElementById('qRef').textContent;
+      R.noKeypad = !document.querySelector('#qKeypad');
+      R.judgeBtns = document.querySelectorAll('#quiz .judge button').length;
     });
-    /* 错一次 → 提示重试；再错 → 显示正确答案并关闭 */
-    step('答错两次流程', function(){
-      var kp = document.querySelectorAll('#qKeypad button');
-      var slots = document.querySelectorAll('#qSlots .s').length;
-      if (kp.length && slots){
-        for (var i = 0; i < slots; i++){
-          var btn = kp[i % 10]; btn.click();          /* 第一位全点 1 */
-        }
-      } else {
-        document.querySelector('#qChoices button').click();
-      }
+    step('判错不加分', function(){
+      document.getElementById('jBad').click();
+      R.score0 = S.teams[0].score;
+      R.pageAfterBad = S.page;
+      if (S.teams[0].score !== 0 || S.page !== 1) throw new Error('score=' + S.teams[0].score + ' page=' + S.page);
+      R.pos0 = S.teams[0].pos;      /* 人停在落格处，判定不动 */
     });
     setTimeout(function(){
-      /* 若是数字题，第一次错后清空重来 */
-      step('第二次作答', function(){
-        var kp = document.querySelectorAll('#qKeypad button');
-        var slots = document.querySelectorAll('#qSlots .s').length;
-        if (kp.length && slots){
-          for (var i = 0; i < slots; i++) kp[1].click();
-        }
+      step('面板关闭并换队', function(){
+        if (document.getElementById('quiz').classList.contains('show'))
+          throw new Error('面板未按时关闭');
+        R.curAfter = S.cur;
       });
+      /* 直接翻到第14页（12题）验证多题页与判对加分 */
+      S.phase = 'run';
+      S.page = 13;
+      T.askPage(S.teams[1]);
       setTimeout(function(){
-        step('显示正确答案并关面板', function(){
-          R.qRes = document.getElementById('qRes').textContent;
-          if (document.getElementById('quiz').classList.contains('show'))
-            throw new Error('面板未按时关闭');
+        step('第14页12题+判对+1', function(){
+          var pg = document.getElementById('qPg').textContent;
+          if (pg.indexOf('第 14 / 15 页') < 0) throw new Error('页码=' + pg);
+          R.q14Count = document.querySelectorAll('#qPages .qp').length;
+          if (R.q14Count !== 12) throw new Error('第14页应12题，实际' + R.q14Count);
+          document.getElementById('jGood').click();
+          R.score1 = S.teams[1].score;
+          if (S.teams[1].score !== 1) throw new Error('score=' + S.teams[1].score);
         });
         setTimeout(function(){
-          step('回合移交', function(){
-            R.curAfter = S.cur;
-            if (S.cur === 0 && !S.teams[0].judging) {
-              /* endTurn 有 450ms 延迟，虚拟时间下应已完成 */
-            }
-            R.gold0 = S.teams[0].gold;
-          });
-          /* 2D/3D 各答对一题验证金币：锁定 word 题库只留“小鸟 10-3+1”（答案 8） */
-          var t0 = S.teams[0];
+          /* 翻到第15页判对 → 应自然结算 */
           S.phase = 'run';
-          Object.keys(T.PPT_BANK).forEach(function(cat){
-            T.PPT_BANK[cat].forEach(function(q, i){
-              var key = cat + ':' + i;
-              S.used[key] = (cat === 'word' && q.a === '8' && q.t.indexOf('小鸟') >= 0) ? 0 : 1;
-            });
-          });
-          T.askQuiz(t0, 'word');
+          T.askPage(S.teams[2]);
           setTimeout(function(){
-            step('word题出题', function(){
-              R.wordText = document.getElementById('qText').textContent;
-              if (R.wordText.indexOf('小鸟') < 0) throw new Error('未锁到小鸟题：' + R.wordText);
-              var vis = document.getElementById('qVis');
-              R.wordVis = vis.style.display !== 'none' && vis.textContent.indexOf('🐦') >= 0;
+            step('第15页判对自然结算', function(){
+              document.getElementById('jGood').click();
             });
-            step('答对入账+10', function(){
-              var kp = document.querySelectorAll('#qKeypad button');
-              var eight = null;
-              kp.forEach(function(b){ if (b.dataset.k === '8') eight = b; });
-              if (!eight) throw new Error('键盘无 8 键');
-              eight.click();               /* 8 → 自动判定 */
-              R.goldAfterQuiz = S.teams[0].gold;
-              R.qResGood = document.getElementById('qRes').textContent;
-              if (S.teams[0].gold < 10) throw new Error('金币未入账 gold=' + S.teams[0].gold);
-            });
-              T.giveStar(S.teams[2], '测'); T.giveStar(S.teams[2], '测'); T.giveStar(S.teams[2], '测');
-              setTimeout(function(){
-                step('终局', function(){
-                  if (S.phase !== 'over') throw new Error('phase=' + S.phase);
-                  R.winner = document.getElementById('winnerBig').textContent;
-                });
-                document.getElementById('__out').textContent = JSON.stringify(R);
-              }, 1800);
-            }, 3000);
-        }, 500);
-      }, 3000);
-    }, 800);
+            setTimeout(function(){
+              step('终局', function(){
+                if (S.phase !== 'over') throw new Error('phase=' + S.phase);
+                R.winner = document.getElementById('winnerBig').textContent;
+                R.scores = S.teams.map(function(t){ return t.score; }).join(',');
+              });
+              document.getElementById('__out').textContent = JSON.stringify(R);
+            }, 1600);
+          }, 400);
+        }, 900);
+      }, 600);
+    }, 1200);
   }, 4200);
 }, 400); });
 </script>`);
@@ -151,38 +124,39 @@ function shot(name, url){
 const fileURL = 'file:///' + encodeURI(P.replace(/\\/g, '/'));
 
 console.log('=== 无头浏览器验收（3D 模式） ===');
-const out3d = run(fileURL + '?demo=1');
-const r3 = grabJSON(out3d);
+const r3 = grabJSON(run(fileURL + '?demo=1'));
 console.log(JSON.stringify(r3, null, 1));
 
 console.log('=== 无头浏览器验收（?no3d 2D 兜底） ===');
-const out2d = run(fileURL + '?demo=1&no3d');
-const r2 = grabJSON(out2d);
+const r2 = grabJSON(run(fileURL + '?demo=1&no3d'));
 console.log(JSON.stringify(r2, null, 1));
 
 console.log('=== 截图 ===');
 const srcURL = 'file:///' + encodeURI(SRC.replace(/\\/g, '/'));
 shot('df1a_setup.png', srcURL);
 shot('df1a_board.png', srcURL + '?demo=1&still');
+shot('df1a_quiz5.png', srcURL + '?demo=1&quiz=5&still');
+shot('df1a_quiz14.png', srcURL + '?demo=1&quiz=14&still');
 shot('df1a_midway.png', srcURL + '?demo=1&midway&still');
 shot('df1a_win.png', srcURL + '?demo=1&win&still');
 shot('df1a_2d.png', srcURL + '?demo=1&no3d&still');
 
 let bad = 0;
 function check(name, cond){ if (!cond) { bad++; console.log('  ✗ ' + name); } }
-if (r3) {
-  check('3D 模式标识', r3.mode === '3D');
-  check('开局', r3.steps && r3.steps.indexOf('开局') >= 0);
-  check('落add格出加法题', r3.steps && r3.steps.indexOf('出题徽章=加法格') >= 0);
-  check('错两次流程', r3.steps && r3.steps.indexOf('显示正确答案并关面板') >= 0);
-  check('终局触发', r3.steps && r3.steps.indexOf('终局') >= 0);
-  (r3.errors || []).forEach(e => { bad++; console.log('  ✗ ' + e); });
-} else { bad++; console.log('  ✗ 3D 探针无输出'); }
-if (r2) {
-  check('2D 兜底标识', r2.mode === '2D');
-  check('2D 落格出题', r2.steps && r2.steps.indexOf('出题徽章=加法格') >= 0);
-  (r2.errors || []).forEach(e => { bad++; console.log('  ✗ ' + e); });
-} else { bad++; console.log('  ✗ 2D 探针无输出'); }
+function checkRun(tag, r){
+  if (!r) { bad++; console.log('  ✗ ' + tag + ' 探针无输出'); return; }
+  check(tag + ' 模式标识', r.mode === (tag === '3D 探针' ? '3D' : '2D'));
+  check(tag + ' 开局', r.steps && r.steps.indexOf('开局') >= 0);
+  check(tag + ' 翻开第1页3题', r.steps && r.steps.indexOf('翻开第1页全部3题') >= 0);
+  check(tag + ' 判错不加分', r.steps && r.steps.indexOf('判错不加分') >= 0);
+  check(tag + ' 第14页12题判对', r.steps && r.steps.indexOf('第14页12题+判对+1') >= 0);
+  check(tag + ' 终局', r.steps && r.steps.indexOf('终局') >= 0);
+  check(tag + ' 无数字键盘', r.noKeypad === true);
+  check(tag + ' 对错两按钮', r.judgeBtns === 2);
+  (r.errors || []).forEach(e => { bad++; console.log('  ✗ ' + e); });
+}
+checkRun('3D 探针', r3);
+checkRun('2D 探针', r2);
 console.log(bad ? '验收失败 ' + bad + ' 项' : '浏览器验收全部通过');
 fs.unlinkSync(P);
 process.exit(bad ? 1 : 0);
