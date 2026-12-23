@@ -124,7 +124,7 @@ window.addEventListener('load', function(){ setTimeout(function(){
         }, 500);
       }, 3000);
     }, 800);
-  }, 2600);
+  }, 4200);
 }, 400); });
 </script>`);
 fs.writeFileSync(P, html, 'utf8');
