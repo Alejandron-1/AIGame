@@ -290,8 +290,8 @@ function init3D(){
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
   holder.appendChild(r.domElement);
   const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0xaed9ea);
-  scene.fog=new THREE.Fog(0xaed9ea,80,160);
+  scene.background=new THREE.Color(0xc2dcea);
+  scene.fog=new THREE.Fog(0xc2dcea,80,160);
   const cam=new THREE.PerspectiveCamera(34,2,.1,400);
   scene.add(new THREE.HemisphereLight(0xe8f4ff,0x6fa85e,1.05));
   const sun=new THREE.DirectionalLight(0xfff2d0,1.05);
@@ -299,7 +299,7 @@ function init3D(){
   Object.assign(sun.shadow.camera,{left:-30,right:30,top:26,bottom:-26});
   scene.add(sun);
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),
-    new THREE.MeshLambertMaterial({map:pxTex(32,32,c=>pxNoise(c,32,32,8,['#ecd9a8','#e3cf98','#f2e2b5','#dcc490']),[26,26])}));
+    new THREE.MeshLambertMaterial({map:pxTex(32,32,c=>pxNoise(c,32,32,8,['#e2a95f','#d99c4e','#eab771','#d08f3f']),[26,26])}));
   ground.rotation.x=-Math.PI/2;ground.position.y=-.22;ground.receiveShadow=true;scene.add(ground);
   /* 经典方形棋盘：像素泥框 + 像素石底板 */
   const CS=2.4,TD=1.7,HB=5.5*CS,TT=.82;
@@ -307,7 +307,7 @@ function init3D(){
     new THREE.MeshLambertMaterial({map:pxTex(32,32,c=>pxNoise(c,32,32,8,['#8f5f3a','#845735','#96653d','#7d5133']),[3,3])}));
   frame.position.y=-.48;frame.receiveShadow=true;frame.castShadow=true;scene.add(frame);
   const slab=new THREE.Mesh(new THREE.BoxGeometry(HB*2+.4,.6,HB*2+.4),
-    new THREE.MeshLambertMaterial({map:pxTex(32,32,c=>pxNoise(c,32,32,8,['#f2e6cd','#eadcbf','#f7ecd8','#e8d9bc']),[3,3])}));
+    new THREE.MeshLambertMaterial({map:pxTex(32,32,c=>pxNoise(c,32,32,8,['#f4ddb0','#ecd09a','#f9e6c2','#e6c68e']),[3,3])}));
   slab.position.y=-.27;slab.receiveShadow=true;scene.add(slab);
 
   /* 格子 = 我的世界方块（六面像素贴图，轻微高低起伏，四角金块） */
