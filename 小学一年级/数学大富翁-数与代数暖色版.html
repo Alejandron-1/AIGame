@@ -35,7 +35,8 @@ button{font:inherit;cursor:pointer;border:none;background:none;color:inherit;tou
 #battle3d canvas{display:block;width:100%;height:100%;cursor:grab}
 #battle2d{position:absolute;inset:0;display:none}
 #battle.no3d #battle2d{display:block}
-.b2cell{position:absolute;transform:translate(-50%,-50%);border-radius:4px;box-shadow:0 2px 6px #0006}
+.b2cell{position:absolute;transform:translate(-50%,-50%);border-radius:4px;box-shadow:0 2px 6px #0006;
+  display:grid;place-items:center;font-weight:1000;color:#fff;text-shadow:0 1px 3px #000a;font-size:clamp(10px,1.7vh,19px)}
 .b2pawn{position:absolute;transform:translate(-50%,-50%);width:clamp(16px,2.2vh,26px);height:clamp(16px,2.2vh,26px);
   border-radius:50%;border:3px solid #fff;z-index:3;box-shadow:0 2px 6px #0008}
 #rollBtn{position:fixed;left:50%;bottom:2.4%;transform:translateX(-50%);z-index:12;display:none;
@@ -240,39 +241,47 @@ function pxNoise(c,W,H,cell,cols){for(let y=0;y<H;y+=cell)for(let x=0;x<W;x+=cel
   c.fillStyle=cols[(Math.random()*cols.length)|0];c.fillRect(x,y,cell,cell);}}
 function spriteTex(txt,font){return txCanvas(192,192,c=>{c.font=font||'900 110px "Microsoft YaHei","Segoe UI Emoji",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,96,100);});}
 
-/* —— 我的世界方块贴图（32×32 像素，程序化） —— */
-function blockTex(block,face){
-  return pxTex(32,32,c=>{
-    if(block==='log'&&face==='top'){                        /* 原木顶面年轮 */
-      c.fillStyle='#b8945f';c.fillRect(0,0,32,32);
-      c.fillStyle='#8b6244';c.fillRect(4,4,24,24);
-      c.fillStyle='#b8945f';c.fillRect(8,8,16,16);
-      c.fillStyle='#8b6244';c.fillRect(12,12,8,8);return;}
-    if(block==='brick'){                                    /* 砖块砌纹 */
-      c.fillStyle='#c9beb0';c.fillRect(0,0,32,32);
-      c.fillStyle='#9c5040';
-      for(let r=0;r<4;r++){const off=r%2?8:0;
-        c.fillRect(off,r*8+1,14,6);c.fillRect(off+16,r*8+1,14,6);
-        if(off)c.fillRect(-8,r*8+1,14,6);}return;}
-    const P={
-      grass:{base:['#8b6244','#7f5a3d','#96653d'],rim:['#7cbd4f','#74b350','#82c45c','#6faa4b']},
-      dirt:{base:['#8b6244','#7f5a3d','#96653d','#845c3c']},
-      sand:{base:['#e7dfa8','#dfd69b','#efe7b5','#e2d9a0']},
-      planks:{base:['#b8945f','#ad8a55','#c29c66'],plank:true},
-      cobble:{base:['#8f98a3','#7f8892','#9aa3ad','#8a93a0']},
-      log:{base:['#8b6244','#7f5a3d','#96653d'],bark:true},
-      lapis:{base:['#2e5ea8','#28569c','#3568b4','#2a5aa2'],speck:true},
-      gold:{base:['#f6c445','#f0ba38','#ffd23e','#f4c040']},
-    }[block];
-    const st=face==='top'&&block!=='grass'?{base:P.base}:P;
-    pxNoise(c,32,32,8,st.base);
-    if(st.rim){c.save();c.beginPath();c.rect(0,0,32,7);c.clip();
-      pxNoise(c,32,8,8,st.rim);c.restore();}
-    if(st.plank){c.fillStyle='rgba(0,0,0,.16)';for(let y=7;y<32;y+=8)c.fillRect(0,y,32,1);
-      c.fillRect(15,0,1,7);c.fillRect(23,8,1,7);c.fillRect(7,16,1,7);c.fillRect(27,24,1,7);}
-    if(st.bark){c.fillStyle='rgba(0,0,0,.16)';for(let x=3;x<32;x+=8)c.fillRect(x,0,2,32);}
-    if(st.speck){c.fillStyle='#7fb0e8';for(let i=0;i<7;i++)c.fillRect((((Math.random()*4)|0))*8+2,(((Math.random()*4)|0))*8+2,3,3);}
-  });
+/* —— 我的世界方块贴图（像素，程序化；S 为画布尺寸，k=S/32 缩放） —— */
+function drawBlock(c,S,block,face){
+  const k=S/32;
+  if(block==='log'&&face==='top'){                        /* 原木顶面年轮 */
+    c.fillStyle='#b8945f';c.fillRect(0,0,S,S);
+    c.fillStyle='#8b6244';c.fillRect(4*k,4*k,24*k,24*k);
+    c.fillStyle='#b8945f';c.fillRect(8*k,8*k,16*k,16*k);
+    c.fillStyle='#8b6244';c.fillRect(12*k,12*k,8*k,8*k);return;}
+  if(block==='brick'){                                    /* 砖块砌纹 */
+    c.fillStyle='#c9beb0';c.fillRect(0,0,S,S);
+    c.fillStyle='#9c5040';
+    for(let r=0;r<4;r++){const off=(r%2?8:0)*k;
+      c.fillRect(off,r*8*k+k,14*k,6*k);c.fillRect(off+16*k,r*8*k+k,14*k,6*k);
+      if(off)c.fillRect(-8*k,r*8*k+k,14*k,6*k);}return;}
+  const P={
+    grass:{base:['#8b6244','#7f5a3d','#96653d'],rim:['#7cbd4f','#74b350','#82c45c','#6faa4b']},
+    dirt:{base:['#8b6244','#7f5a3d','#96653d','#845c3c']},
+    sand:{base:['#e7dfa8','#dfd69b','#efe7b5','#e2d9a0']},
+    planks:{base:['#b8945f','#ad8a55','#c29c66'],plank:true},
+    cobble:{base:['#8f98a3','#7f8892','#9aa3ad','#8a93a0']},
+    log:{base:['#8b6244','#7f5a3d','#96653d'],bark:true},
+    lapis:{base:['#2e5ea8','#28569c','#3568b4','#2a5aa2'],speck:true},
+    gold:{base:['#f6c445','#f0ba38','#ffd23e','#f4c040']},
+  }[block];
+  const st=face==='top'&&block!=='grass'?{base:P.base}:P;
+  pxNoise(c,S,S,S/4,st.base);
+  if(st.rim){c.save();c.beginPath();c.rect(0,0,S,7*k);c.clip();
+    pxNoise(c,S,7*k,S/4,st.rim);c.restore();}
+  if(st.plank){c.fillStyle='rgba(0,0,0,.16)';for(let y=7*k;y<S;y+=8*k)c.fillRect(0,y,S,k);
+    c.fillRect(15*k,0,k,7*k);c.fillRect(23*k,8*k,k,7*k);c.fillRect(7*k,16*k,k,7*k);c.fillRect(27*k,24*k,k,7*k);}
+  if(st.bark){c.fillStyle='rgba(0,0,0,.16)';for(let x=3*k;x<S;x+=8*k)c.fillRect(x,0,2*k,S);}
+  if(st.speck){c.fillStyle='#7fb0e8';for(let i=0;i<7;i++)c.fillRect((((Math.random()*4)|0))*8*k+2*k,(((Math.random()*4)|0))*8*k+2*k,3*k,3*k);}
+}
+function blockTex(block,face){return pxTex(32,32,c=>drawBlock(c,32,block,face));}
+/* 顶面带大富翁格号（白字深描边，像素质感） */
+function blockTexNum(block,num){
+  return pxTex(64,64,c=>{drawBlock(c,64,block,'top');
+    c.font='900 34px "Microsoft YaHei",sans-serif';c.textAlign='center';c.textBaseline='middle';
+    c.lineJoin='round';c.lineWidth=8;c.strokeStyle='rgba(35,26,18,.85)';
+    c.strokeText(String(num),32,34);
+    c.fillStyle='#ffffff';c.fillText(String(num),32,34);});
 }
 function pipsTex(n){
   return pxTex(64,64,c=>{
@@ -312,14 +321,10 @@ function init3D(){
 
   /* 格子 = 我的世界方块（六面像素贴图，轻微高低起伏，四角金块） */
   MAP.forEach(t=>{t.h=.2*Math.sin(t.idx*.83)+.1*Math.sin(t.idx*2.1+2)+(t.idx%10===0?.15:0);});
-  const texCache={};
-  function mats(block){
-    if(!texCache[block]){
-      const side=new THREE.MeshLambertMaterial({map:blockTex(block,'side')});
-      const top=new THREE.MeshLambertMaterial({map:blockTex(block,'top')});
-      texCache[block]=[side,side,top,side,side,side];
-    }
-    return texCache[block];
+  const sideCache={};
+  function sideM(block){
+    if(!sideCache[block])sideCache[block]=new THREE.MeshLambertMaterial({map:blockTex(block,'side')});
+    return sideCache[block];
   }
   MAP.forEach(t=>{
     const edge=edgeOf(t);
@@ -329,7 +334,9 @@ function init3D(){
     else if(edge==='S'||edge==='N'){w=CS;d=TD;x=(gx-5)*CS;z=(gy===10?1:-1)*(HB-TD/2);}
     else{w=TD;d=CS;x=(gx===0?-1:1)*(HB-TD/2);z=(gy-5)*CS;}
     const th=TT+t.h;
-    const m=new THREE.Mesh(new THREE.BoxGeometry(w,th,d),mats(t.block));
+    const sd=sideM(t.block);
+    const tp=new THREE.MeshLambertMaterial({map:blockTexNum(t.block,t.idx+1)});   /* 顶面印格号 1~40 */
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,th,d),[sd,sd,tp,sd,sd,sd]);
     m.position.set(x,th/2,z);m.castShadow=true;m.receiveShadow=true;
     scene.add(m);
     t.pos=new THREE.Vector3(x,0,z);
@@ -585,25 +592,6 @@ function init3D(){
     m.scale.set(3.6,1.44,1);m.position.set(pos.x,2.6,pos.z);
     scene.add(m);parts.push({m,vx:0,vy:1.5,vz:0,t:0,up:true});
   }
-  /* 步数预告（白底数字徽章） */
-  let guides=[];
-  const guideTex=d=>txCanvas(96,96,g=>{
-    g.beginPath();g.arc(48,48,40,0,7);g.fillStyle='rgba(255,252,240,.95)';g.fill();
-    g.lineWidth=5;g.strokeStyle='rgba(58,42,26,.75)';g.stroke();
-    g.font='900 46px "Microsoft YaHei",sans-serif';g.textAlign='center';g.textBaseline='middle';
-    g.fillStyle='#3a2a1a';g.fillText(String(d),48,51);
-  });
-  function showGuides(fromIdx){
-    hideGuides();
-    for(let d=1;d<=6;d++){
-      const t=MAP[(fromIdx+d)%MAP.length];
-      const m=new THREE.Sprite(new THREE.SpriteMaterial({map:guideTex(d),transparent:true}));
-      m.scale.set(1.0,1.0,1);
-      m.position.set(t.pos.x,TT+t.h+.9,t.pos.z);
-      scene.add(m);guides.push(m);
-    }
-  }
-  function hideGuides(){guides.forEach(m=>{scene.remove(m);m.material.map&&m.material.map.dispose();m.material.dispose();});guides=[];}
   /* 落格脉冲 */
   let pulse=null;
   function pulseTile(idx){const m=MAP[idx].mesh;if(m)pulse={m,t:0,base:m.scale.clone()};}
@@ -642,7 +630,7 @@ function init3D(){
   }
   requestAnimationFrame(loop);
   G3={r,scene,cam,dice,pawns,parts,
-    showGuides,hideGuides,pulseTile,
+    pulseTile,
     pawnOff(ti,idx){
       if(edgeOf(MAP[idx])==='C'){
         const cs=[[-1.3,.95],[.7,.95],[-.7,-.95],[1.3,-.95],[0,.95]];
@@ -695,7 +683,7 @@ function init3D(){
         p.position.y=gy+Math.sin(Math.min(1,k)*Math.PI)*1.35;
         if(k>=1){p.position.y=gy;clearInterval(iv);}},16);},
     reset(){parts.forEach(p=>{scene.remove(p.m);p.m.material.dispose();});parts.length=0;
-      pawns.forEach(p=>scene.remove(p));pawns.length=0;hideGuides();
+      pawns.forEach(p=>scene.remove(p));pawns.length=0;
       rig.tx=0;rig.tz=0;rig.sx=0;rig.sz=0;}
   };
   b.classList.add('has3d');
@@ -716,6 +704,7 @@ function init2D(){
     else if(edge==='S'||edge==='N'){d.style.width='clamp(44px,6vw,80px)';d.style.height='clamp(26px,3.6vw,48px)';}
     else{d.style.width='clamp(26px,3.6vw,48px)';d.style.height='clamp(44px,6vw,80px)';}
     d.style.background=BLOCK_COL[t.block]||'#888';
+    d.textContent=t.idx+1;                  /* 格号 1~40 */
     b2.appendChild(d);t.pos2={x:50+(gx-5)*SP,y:50+(gy-5)*SP*.92};
   });
   B2D={pawns:[],
@@ -726,7 +715,7 @@ function init2D(){
       B2D.setPawn(ti,cells[i]);SND.hop();i++;setTimeout(step,430);};step();},
     addPawn(ti){B2D.setPawn(ti,0);},
     rollDice(){SND.hop();return Promise.resolve();},
-    showGuides(){},hideGuides(){},pulseTile(){},burstAt(){},floatAt(){},cheer(){},
+    pulseTile(){},burstAt(){},floatAt(){},cheer(){},
     reset(){B2D.pawns.forEach(p=>p&&p.remove());B2D.pawns=[];}};
   $('battle').classList.add('no3d');
 }
@@ -772,13 +761,11 @@ function startTurn(){
   S.rolled=false;
   renderHUD();
   log('—— '+(S.cur+1)+'号 · '+t.name+'（'+t.charName+'）的回合 ——',t.color);
-  if(G3)G3.showGuides(t.pos);
   $('rollBtn').classList.add('show');
 }
 function doRoll(forced){
   const t=curT();
   $('rollBtn').classList.remove('show');
-  if(G3)G3.hideGuides();
   S.rolled=true;
   const n=forced!=null?forced:1+rand(6);
   const pr=G3?G3.rollDice(n):B2D.rollDice(n);
@@ -957,7 +944,7 @@ $('fullBtn').addEventListener('click',async()=>{try{if(!document.fullscreenEleme
   if(qs.has('midway')){
     S.teams[0].score=5;S.teams[1].score=4;S.teams[2].score=3;S.teams[3].score=2;
     S.page=8;S.cur=0;renderHUD();
-    if(G3){G3.setPawn(0,11);S.teams[0].pos=11;G3.showGuides(11);}
+    if(G3){G3.setPawn(0,11);S.teams[0].pos=11;}
   }
   if(qs.has('win')){
     S.teams[0].score=9;S.teams[1].score=6;S.teams[2].score=4;S.teams[3].score=2;
